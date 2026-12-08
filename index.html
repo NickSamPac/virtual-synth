@@ -1,0 +1,351 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Virtual Synth</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 30px 15px;
+  background: #101827;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+}
+
+.painel {
+  max-width: 650px;
+  margin: auto;
+  padding: 30px 20px;
+  background: #1e293b;
+  border-radius: 18px;
+}
+
+h1 {
+  color: #38bdf8;
+  margin-bottom: 5px;
+}
+
+.subtitulo {
+  color: #94a3b8;
+}
+
+.controles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin: 30px 0;
+  text-align: left;
+}
+
+.controles label {
+  display: block;
+  margin-bottom: 10px;
+}
+
+select, input {
+  width: 100%;
+}
+
+select {
+  padding: 10px;
+  border-radius: 7px;
+}
+
+input {
+  accent-color: #38bdf8;
+}
+
+.teclado {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 25px 0;
+}
+
+.tecla {
+  width: 65px;
+  height: 150px;
+  border: none;
+  border-radius: 7px;
+  background: white;
+  color: #172033;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.tecla span {
+  display: block;
+  margin-top: 85px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.tecla.ativa {
+  background: #38bdf8;
+}
+
+#parar {
+  background: #dc2626;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 25px;
+  cursor: pointer;
+}
+
+#nota {
+  color: #38bdf8;
+  font-size: 20px;
+  min-height: 25px;
+}
+
+@media (max-width: 450px) {
+  .tecla {
+    width: 42px;
+    height: 120px;
+  }
+
+  .tecla span {
+    margin-top: 65px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div class="painel">
+
+  <h1>🎹 Virtual Synth</h1>
+  <p class="subtitulo">Instrumento Musical Virtual</p>
+
+  <div class="controles">
+
+    <div>
+      <label for="onda">Tipo de onda:</label>
+      <select id="onda">
+        <option value="sine">Senoidal</option>
+        <option value="square">Quadrada</option>
+        <option value="triangle">Triangular</option>
+        <option value="sawtooth">Dente de serra</option>
+      </select>
+    </div>
+
+    <div>
+      <label for="volume">
+        Volume: <span id="valorVolume">30</span>%
+      </label>
+      <input type="range" id="volume"
+        min="0" max="100" value="30">
+    </div>
+
+  </div>
+
+  <h3>Toque nas teclas para produzir sons</h3>
+
+  <div class="teclado" id="teclado"></div>
+
+  <p id="nota">Nenhuma nota tocando</p>
+
+  <button id="parar">Parar todos os sons</button>
+
+  <p class="subtitulo">
+    Também é possível tocar usando as teclas A, W, S, E, D, F, T, G, Y, H, U e J.
+  </p>
+
+</div>
+
+<script>
+
+// Frequências das notas musicais
+const notas = [
+  { nome: "Dó", tecla: "A", freq: 261.63 },
+  { nome: "Dó#", tecla: "W", freq: 277.18 },
+  { nome: "Ré", tecla: "S", freq: 293.66 },
+  { nome: "Ré#", tecla: "E", freq: 311.13 },
+  { nome: "Mi", tecla: "D", freq: 329.63 },
+  { nome: "Fá", tecla: "F", freq: 349.23 },
+  { nome: "Fá#", tecla: "T", freq: 369.99 },
+  { nome: "Sol", tecla: "G", freq: 392.00 },
+  { nome: "Sol#", tecla: "Y", freq: 415.30 },
+  { nome: "Lá", tecla: "H", freq: 440.00 },
+  { nome: "Lá#", tecla: "U", freq: 466.16 },
+  { nome: "Si", tecla: "J", freq: 493.88 }
+];
+
+// Ambiente de áudio
+let contexto;
+let volumeGeral;
+const sons = new Map();
+
+const teclado = document.getElementById("teclado");
+const seletorOnda = document.getElementById("onda");
+const controleVolume = document.getElementById("volume");
+
+// Cria o ambiente de áudio quando necessário
+async function prepararAudio() {
+  if (!contexto) {
+    contexto = new AudioContext();
+
+    volumeGeral = contexto.createGain();
+    volumeGeral.gain.value = 0.3;
+
+    volumeGeral.connect(contexto.destination);
+  }
+
+  if (contexto.state === "suspended") {
+    await contexto.resume();
+  }
+}
+
+// Cria as teclas na tela
+notas.forEach((nota, indice) => {
+  const botao = document.createElement("button");
+
+  botao.className = "tecla";
+  botao.innerHTML = nota.nome + "<span>" + nota.tecla + "</span>";
+
+  botao.addEventListener("pointerdown", (evento) => {
+    evento.preventDefault();
+    tocarNota(indice);
+  });
+
+  botao.addEventListener("pointerup", () => pararNota(indice));
+  botao.addEventListener("pointerleave", () => pararNota(indice));
+  botao.addEventListener("pointercancel", () => pararNota(indice));
+
+  teclado.appendChild(botao);
+});
+
+// Produz o som da nota
+async function tocarNota(indice) {
+  if (sons.has(indice)) return;
+
+  await prepararAudio();
+
+  const oscilador = contexto.createOscillator();
+  const ganho = contexto.createGain();
+
+  oscilador.type = seletorOnda.value;
+  oscilador.frequency.value = notas[indice].freq;
+
+  ganho.gain.setValueAtTime(0, contexto.currentTime);
+  ganho.gain.linearRampToValueAtTime(
+    1, contexto.currentTime + 0.02
+  );
+
+  oscilador.connect(ganho);
+  ganho.connect(volumeGeral);
+
+  oscilador.start();
+
+  sons.set(indice, { oscilador, ganho });
+
+  teclado.children[indice].classList.add("ativa");
+  document.getElementById("nota").textContent =
+    notas[indice].nome + " - " + notas[indice].freq + " Hz";
+}
+
+// Interrompe o som da nota
+function pararNota(indice) {
+  const som = sons.get(indice);
+
+  if (!som) return;
+
+  const agora = contexto.currentTime;
+
+  som.ganho.gain.cancelScheduledValues(agora);
+  som.ganho.gain.setValueAtTime(
+    som.ganho.gain.value, agora
+  );
+  som.ganho.gain.linearRampToValueAtTime(
+    0, agora + 0.04
+  );
+
+  som.oscilador.stop(agora + 0.05);
+
+  sons.delete(indice);
+  teclado.children[indice].classList.remove("ativa");
+
+  if (sons.size === 0) {
+    document.getElementById("nota").textContent =
+      "Nenhuma nota tocando";
+  }
+}
+
+// Teclado físico do computador
+const teclasPressionadas = new Set();
+
+document.addEventListener("keydown", (evento) => {
+  if (evento.repeat) return;
+
+  const indice = notas.findIndex(
+    nota => nota.tecla.toLowerCase() === evento.key.toLowerCase()
+  );
+
+  if (indice !== -1) {
+    teclasPressionadas.add(indice);
+    tocarNota(indice);
+  }
+});
+
+document.addEventListener("keyup", (evento) => {
+  const indice = notas.findIndex(
+    nota => nota.tecla.toLowerCase() === evento.key.toLowerCase()
+  );
+
+  if (indice !== -1) {
+    teclasPressionadas.delete(indice);
+    pararNota(indice);
+  }
+});
+
+// Controle de volume
+controleVolume.addEventListener("input", () => {
+  const valor = Number(controleVolume.value);
+
+  document.getElementById("valorVolume").textContent = valor;
+
+  if (volumeGeral) {
+    volumeGeral.gain.setTargetAtTime(
+      valor / 100 * 0.3,
+      contexto.currentTime,
+      0.01
+    );
+  }
+});
+
+// Alteração do tipo de onda
+seletorOnda.addEventListener("change", () => {
+  sons.forEach((som) => {
+    som.oscilador.type = seletorOnda.value;
+  });
+});
+
+// Para todos os sons
+document.getElementById("parar").addEventListener("click", () => {
+  [...sons.keys()].forEach(pararNota);
+  teclasPressionadas.clear();
+});
+
+// Evita que uma nota fique presa ao trocar de janela
+window.addEventListener("blur", () => {
+  [...sons.keys()].forEach(pararNota);
+  teclasPressionadas.clear();
+});
+
+</script>
+
+</body>
+</html>
